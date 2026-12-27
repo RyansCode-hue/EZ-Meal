@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
 
   let what = 'the plan';
   if (p.recipe_id) {
-    const { data: r } = await admin.from('recipes').select('title').eq('id', p.recipe_id).maybeSingle();
+    const { data: r } = await admin.from('recipes').select('title').eq('id', p.recipe_id).eq('household_id', p.household_id).maybeSingle();
     if (r?.title) what = r.title;
   } else if (p.kind === 'meal' && p.label) what = p.label;
   else if (p.kind === 'eating_out') what = 'eating out';

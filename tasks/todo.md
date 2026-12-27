@@ -90,10 +90,17 @@ Spec: docs/SPEC.md
 - [x] Ideas: assistant recipes open a read-only preview (`/recipes/preview`) with a "Save as a recipe" button; the list row no longer has a save button, and a saved idea opens the saved recipe instead of saving twice
 - [x] Plan: "Just a meal name" entries (new `meal` kind) for dinners without a recipe, with Rename for named meals and eating out
 - [x] Ideas: meal chat with the full conversation, one-tap "build a recipe around" proteins, follow-ups that see earlier suggestions, and household notes the assistant saves from what you tell it (viewable, addable, forgettable)
+- [x] Friends' cookbooks: separate households connect with single-use friend codes, browse each other's recipes under Recipes > Friends, save copies, and hide any recipe; a new person can sign up with a friend code and get their own household
 - [ ] Fixes from the user's phone testing
 - [ ] iOS build via EAS (needs the Apple Developer account; steps in README)
 
 ## Review notes
+
+### Friends' cookbooks (2026-12-27)
+- The household was already the tenant boundary. The recipes policies are unchanged; friends' recipes are reachable only through `friend_*` functions, so lists, groceries, ideas, and chat cannot pick them up by accident.
+- Saving a friend's recipe makes an independent copy (`copy_friend_recipe`, one per household via `copied_from`); the app copies the photo and reports it if that part fails.
+- `households.can_invite_households` limits who can bring in new accounts: true for households that existed at the migration, false for ones started from a friend code. Those can still connect with existing households.
+- Verified: `tsc` clean; jest 74 tests; smoke test 102 checks (hidden recipes, photos, planted rows, reused and expired codes, disconnecting); `redeem-invite` run locally for both code types with no orphan accounts; local browser check at phone width.
 
 ### Meal chat, household notes, named meals (2026-10-19)
 - `household_notes` (RLS by household, realtime) holds what the assistant knows. `suggest-meals` reads the notes into the system prompt and returns `remember`; the function saves up to 3 new notes per turn (60 max, 200 chars each, near-duplicates skipped) and reports `remembered` or `remember_error`, so a failed save is visible in the chat.

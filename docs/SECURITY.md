@@ -1,11 +1,11 @@
 # EZ Meal — Security notes
 
-_Last reviewed: 2026-09-04, end of phase 7._
+_Last reviewed: 2026-12-27, friends' cookbooks._
 
 ## Who can get in
 
 - **Public sign-up is closed** on the hosted Supabase project (`[auth] enable_signup = false`, applied with `supabase config push`). Anyone who finds the site sees a login page and nothing else.
-- **The invite code is the only door.** The `redeem-invite` Edge Function creates an account and joins it to the household in one step, but only with a valid household invite code. It runs under the service role, validates every field, refuses more than 10 failed attempts per hour from one address (`invite_attempts` table), and deletes the account again if joining fails so no orphan logins exist. Passwords pass through it to Supabase Auth over TLS and are never logged. Codes are 8 hex characters and can be rotated from settings.
+- **A code is the only door.** The `redeem-invite` Edge Function creates an account in one step, but only with a valid code. A household invite code joins that household. A friend code (`FR` prefix, single use, 14 days) starts a separate household connected to the sender's cookbook, and works for new accounts only if the sending household has `can_invite_households`; households started from a friend code do not. It runs under the service role, validates every field, refuses more than 10 failed attempts per hour from one address (`invite_attempts` table), and deletes the account again if joining fails so no orphan logins exist. Passwords pass through it to Supabase Auth over TLS and are never logged. Codes are 8 hex characters and can be rotated from settings.
 - Accounts can also still be created from the dashboard when needed.
 - Email/password only. Email confirmation is on. Site URL and redirect list point at the website and the app scheme.
 - Each account belongs to exactly one household (unique index on `household_members.user_id`). Joining needs the household's invite code, which can be rotated from settings.
@@ -14,7 +14,9 @@ _Last reviewed: 2026-09-04, end of phase 7._
 
 - **Row Level Security on every table.** Policies compare `household_id` to `current_household_id()`, a `security definer` helper that reads the caller's membership. Members read and write only their household's rows; `household_members` rows can be edited only by their own user.
 - **Privileges are explicit.** `authenticated` has table grants; `anon` has none on tables or functions (`20260904000000_grants.sql`); `service_role` is granted explicitly for the two functions that run under it (`20260909100000_service_role_grants.sql`). An unauthenticated request cannot read a table even if a policy were wrong.
-- **Storage** bucket `recipe-photos` is private. Objects live under `<household_id>/…` and policies allow access only to that folder. The app reads through short-lived signed URLs.
+- **Friends' cookbooks.** The recipes policies are still household-only. Connected households (`cookbook_links`) read each other's recipes only through `friend_*` security definer functions, which skip recipes marked `is_private` and return no ratings, notes, or cooking history. Links and codes can be written only by functions. Either side can disconnect; copies already saved remain.
+- **Members cannot change tenancy.** Update privileges on `household_members` and `households` are limited to preference and settings columns, so `household_id` and `can_invite_households` are out of reach of the app.
+- **Storage** bucket `recipe-photos` is private. Objects live under `<household_id>/…` and policies allow access only to that folder, plus read access to a photo while a connected household's visible recipe uses it. The app reads through short-lived signed URLs.
 - `app_settings` (the trigger's callback URL) has RLS with no policies: only the database owner reads it.
 - `notification_log` is readable by household members, never writable from the app.
 
@@ -36,7 +38,7 @@ _Last reviewed: 2026-09-04, end of phase 7._
 
 ## Known gaps and follow-ups
 
-- No rate limit on Claude-backed functions beyond input caps. Two known users; revisit if the household count ever grows.
+- No rate limit on Claude-backed functions beyond input caps. Every household shares one Claude key and bill; a per-household monthly cap is the next step now that there is more than one household.
 - Push tokens are stored in plaintext on `household_members` (visible to the other member). Acceptable for a household; would need a private table for a larger user base.
 - The `notify-partner` webhook is unauthenticated. Worst case: a spurious "your partner changed the plan" message about a real entry. A shared secret via Vault would close this if it ever matters.
 - Password reset is not built; the dashboard can send a reset email. Signed-in members can change their password in settings.

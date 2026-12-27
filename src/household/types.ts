@@ -2,6 +2,8 @@ export type Household = {
   id: string;
   name: string;
   invite_code: string;
+  /** Friend codes from this household can open new accounts, not only connect existing ones. */
+  can_invite_households: boolean;
   week_start_day: number;
   planning_day: number;
   planning_time: string;

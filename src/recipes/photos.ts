@@ -52,6 +52,15 @@ export async function removeRecipePhoto(path: string): Promise<void> {
   if (error) console.warn('Could not delete old recipe photo', path, error.message);
 }
 
+/** Copies a photo this household can read into its own folder. Returns the new path. */
+export async function copyRecipePhoto(from: string, householdId: string, recipeId: string): Promise<string> {
+  const ext = from.split('.').pop() ?? 'jpg';
+  const path = `${householdId}/${recipeId}-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).copy(from, path);
+  if (error) throw error;
+  return path;
+}
+
 export function useSignedPhotoUrl(path: string | null | undefined) {
   return useQuery({
     queryKey: ['photo-url', path],

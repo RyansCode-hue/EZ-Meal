@@ -60,7 +60,7 @@ export default function SignIn() {
       />
       <Button title="Sign in" onPress={submit} loading={busy} />
       <Link href="/(auth)/sign-up" style={styles.link}>
-        Have an invite code? Create your account
+        Have a code? Create your account
       </Link>
     </Screen>
   );

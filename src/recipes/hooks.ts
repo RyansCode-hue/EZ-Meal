@@ -9,7 +9,7 @@ export const recipesKey = ['recipes'] as const;
 export const recipeKey = (id: string) => ['recipe', id] as const;
 
 const SUMMARY_COLUMNS =
-  'id, title, photo_path, prep_minutes, cook_minutes, servings, cuisine, tags, last_cooked_at, created_at, recipe_ratings(user_id, rating, notes)';
+  'id, title, photo_path, prep_minutes, cook_minutes, servings, cuisine, tags, last_cooked_at, created_at, is_private, recipe_ratings(user_id, rating, notes)';
 
 export function useRecipes() {
   return useQuery({
@@ -95,6 +95,21 @@ export function useUpdateRecipeTags() {
     onSettled: (_d, _e, { id }) => {
       qc.invalidateQueries({ queryKey: recipeKey(id) });
       qc.invalidateQueries({ queryKey: recipesKey });
+    },
+  });
+}
+
+export function useSetRecipePrivate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, is_private }: { id: string; is_private: boolean }) => {
+      const { error, data } = await supabase.from('recipes').update({ is_private }).eq('id', id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('That recipe no longer exists.');
+    },
+    onSuccess: (_d, { id }) => {
+      qc.invalidateQueries({ queryKey: recipesKey });
+      qc.invalidateQueries({ queryKey: recipeKey(id) });
     },
   });
 }

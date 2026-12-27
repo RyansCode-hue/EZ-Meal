@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '@/auth/AuthProvider';
 import { useHousehold } from '@/household/useHousehold';
-import { useDeleteRecipe, useRateRecipe, useRecipe, useRecipes, useUpdateRecipeTags } from '@/recipes/hooks';
+import { useDeleteRecipe, useRateRecipe, useRecipe, useRecipes, useSetRecipePrivate, useUpdateRecipeTags } from '@/recipes/hooks';
 import { useEstimateNutrition, type Nutrition } from '@/ideas/hooks';
 import { useSignedPhotoUrl } from '@/recipes/photos';
 import { IngredientList, StepList, recipeMetaLine } from '@/recipes/RecipeParts';
@@ -43,6 +43,7 @@ export default function RecipeDetail() {
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const updateTags = useUpdateRecipeTags();
+  const setPrivate = useSetRecipePrivate();
   const estimate = useEstimateNutrition();
   const allRecipes = useRecipes();
   const [addingTag, setAddingTag] = useState(false);
@@ -201,6 +202,21 @@ export default function RecipeDetail() {
               })}
           </View>
 
+          <View style={[styles.card, styles.shareRow]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shareTitle}>Hide from friends</Text>
+              <Text style={type.small}>{r.is_private ? 'Only your household can see this recipe.' : 'Friends connected to your cookbook can see this recipe. Ratings and notes stay private.'}</Text>
+            </View>
+            <Switch
+              value={setPrivate.isPending ? setPrivate.variables.is_private : r.is_private}
+              disabled={setPrivate.isPending}
+              onValueChange={(v) => setPrivate.mutate({ id: r.id, is_private: v }, { onError: (e) => setError(describeError(e)) })}
+              trackColor={{ true: colors.accent, false: colors.ruleStrong }}
+              thumbColor={colors.surface}
+              accessibilityLabel="Hide from friends"
+            />
+          </View>
+
           <Button title="Delete recipe" variant="danger" loading={del.isPending} onPress={onDelete} />
           {r.source_url ? <Text style={[type.small, { textAlign: 'center' }]}>Source: {r.source_url}</Text> : null}
         </ScrollView>
@@ -268,6 +284,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlignVertical: 'top',
   },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  shareTitle: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.ink },
   partner: { gap: space.xs, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.rule },
   nutritionRow: { flexDirection: 'row', gap: space.sm },
   nutritionCell: { flex: 1, alignItems: 'center', paddingVertical: space.sm, backgroundColor: colors.ground, borderRadius: radius.md },

@@ -66,7 +66,8 @@ export default function Settings() {
         <Text style={styles.code} selectable>
           {household.invite_code}
         </Text>
-        <Text style={type.small}>Share this so your partner can join. Rotate it if it leaks.</Text>
+        <Text style={type.small}>For people who live with you. Anyone who uses it joins this household and shares its plan, groceries, and pantry. Rotate it if it leaks.</Text>
+        <Text style={type.small}>For friends and family with their own household, use Recipes, then Friends.</Text>
         <Button title="Rotate code" variant="secondary" loading={rotate.isPending} onPress={() => rotate.mutateAsync().catch(fail)} />
       </View>
 

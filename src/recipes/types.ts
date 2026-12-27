@@ -78,6 +78,8 @@ export type RecipeSummary = {
   tags: string[];
   last_cooked_at: string | null;
   created_at: string;
+  /** Hidden from connected friends' households. */
+  is_private: boolean;
   recipe_ratings: RecipeRating[];
 };
 

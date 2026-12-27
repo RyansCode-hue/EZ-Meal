@@ -366,6 +366,98 @@ let savedId = null;
   check('blank notes are rejected', !!blank, 'blank accepted');
 }
 
+// Friends' cookbooks: separate households, shared recipes, nothing else
+{
+  const friend = await user('friend');
+  const { data: fh } = await friend.rpc('create_household', { p_name: 'Friend House', p_display_name: 'Friend' });
+  const outsider = await user('outsider');
+  await outsider.rpc('create_household', { p_name: 'Outsider House', p_display_name: 'Outsider' });
+
+  // Tenant escape: moving your own membership row to another household
+  const { error: moveErr } = await friend.from('household_members').update({ household_id: hh.id }).eq('user_id', (await friend.auth.getUser()).data.user.id);
+  check('member cannot move themselves into another household', moveErr?.code === '42501', moveErr?.message ?? 'update accepted');
+  const { error: flagErr } = await friend.from('households').update({ can_invite_households: true }).eq('id', fh.id);
+  check('household cannot grant itself new-account invites', flagErr?.code === '42501', flagErr?.message ?? 'update accepted');
+  const { data: nm, error: nmErr } = await friend.from('households').update({ name: 'Friend Home' }).eq('id', fh.id).select('name');
+  check('household settings still save', !nmErr && nm?.[0]?.name === 'Friend Home', nmErr?.message);
+  const { error: prefErr } = await friend.from('household_members').update({ remind_dinner: false }).eq('user_id', (await friend.auth.getUser()).data.user.id);
+  check('member preferences still save', !prefErr, prefErr?.message);
+
+  const save = async (c, title) => (await c.rpc('save_recipe', { p_recipe: { title, servings: 4, tags: ['shared'] }, p_ingredients: [
+    { quantity: 2, unit: 'cup', name: 'flour', canonical_name: 'flour', store_section: 'pantry' },
+    { quantity: 1, unit: null, name: 'egg', canonical_name: 'egg', store_section: 'dairy_eggs' },
+  ], p_steps: [{ text: 'Mix.' }, { text: 'Bake.' }] })).data;
+  const openId = await save(friend, 'Friend bread');
+  const hiddenId = await save(friend, 'Secret pie');
+  await friend.from('recipes').update({ is_private: true }).eq('id', hiddenId);
+  const photo = `${fh.id}/${openId}-1.jpg`, hiddenPhoto = `${fh.id}/${hiddenId}-1.jpg`, importFile = `${fh.id}/imports/receipt.jpg`;
+  const jpg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+  for (const path of [photo, hiddenPhoto, importFile]) {
+    const { error } = await friend.storage.from('recipe-photos').upload(path, jpg, { contentType: 'image/jpeg' });
+    if (error) throw error;
+  }
+  await friend.from('recipes').update({ photo_path: photo }).eq('id', openId);
+  await friend.from('recipes').update({ photo_path: hiddenPhoto }).eq('id', hiddenId);
+  const canSign = async (c, path) => !!(await c.storage.from('recipe-photos').createSignedUrl(path, 60)).data?.signedUrl;
+
+  // Before connecting
+  check('unconnected household sees no shared recipes', (await ryan.rpc('friend_recipes')).data?.length === 0 && (await ryan.rpc('friend_recipe', { p_id: openId })).data === null);
+  check('unconnected household cannot open a photo', !(await canSign(ryan, photo)));
+  const { error: preCopy } = await ryan.rpc('copy_friend_recipe', { p_id: openId });
+  check('unconnected household cannot copy', /no longer shared/.test(preCopy?.message), preCopy?.message);
+
+  // Codes
+  const { data: fc, error: fcErr } = await ryan.rpc('create_friend_code');
+  check('friend code is distinct from invite codes', !fcErr && /^FR[0-9A-F]{8}$/.test(fc?.code ?? ''), fcErr?.message ?? fc?.code);
+  check('other households cannot read a friend code', (await outsider.from('friend_codes').select('id')).data?.length === 0);
+  check('own code is refused', (await ryan.rpc('accept_friend_code', { p_code: fc.code })).error?.message?.includes('your own code'));
+  const { data: joinedName, error: acErr } = await friend.rpc('accept_friend_code', { p_code: ` ${fc.code.toLowerCase()} ` });
+  check('accept_friend_code connects the households', !acErr && joinedName === 'Test House', acErr?.message ?? joinedName);
+  check('a friend code works once', (await outsider.rpc('accept_friend_code', { p_code: fc.code })).error?.message?.includes('already used'));
+  const { data: old } = await ryan.rpc('create_friend_code');
+  await admin.from('friend_codes').update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq('id', old.id);
+  check('an expired friend code is refused', (await outsider.rpc('accept_friend_code', { p_code: old.code })).error?.message?.includes('expired'));
+  const { error: directLink } = await outsider.from('cookbook_links').insert({ household_a: [hh.id, fh.id].sort()[0], household_b: [hh.id, fh.id].sort()[1] });
+  check('links cannot be inserted directly', directLink?.code === '42501', directLink?.message ?? 'insert accepted');
+  const { error: rpcErr } = await outsider.rpc('start_household_from_friend_code', { p_user_id: hh.id, p_code: 'x', p_household_name: 'x', p_display_name: 'x' });
+  check('household-from-code is closed to the app', rpcErr?.code === '42501', rpcErr?.message ?? 'call accepted');
+
+  // Browsing: visible recipe only, both members, one direction does not leak the other way
+  const { data: list } = await partner.rpc('friend_recipes');
+  check('both members see visible recipes and not hidden ones', list?.length === 1 && list[0].title === 'Friend bread' && list[0].household_name === 'Friend Home', JSON.stringify(list));
+  check('hidden recipe cannot be opened or copied', (await ryan.rpc('friend_recipe', { p_id: hiddenId })).data === null && (await ryan.rpc('copy_friend_recipe', { p_id: hiddenId })).error?.message?.includes('no longer shared'));
+  await outsider.from('recipe_ingredients').insert({ household_id: (await outsider.from('households').select('id').single()).data.id, recipe_id: openId, position: 9, name: 'planted', canonical_name: 'planted' });
+  const { data: detail } = await ryan.rpc('friend_recipe', { p_id: openId });
+  check('detail has ingredients and steps, without planted rows', detail?.ingredients?.length === 2 && detail?.steps?.length === 2 && detail?.copied_id === null, JSON.stringify(detail));
+  check('friend recipes stay out of the household book', (await ryan.from('recipes').select('id').in('id', [openId, hiddenId])).data?.length === 0);
+  check('friend cannot see plan, groceries, pantry, notes, or members',
+    (await Promise.all(['plan_entries', 'grocery_items', 'pantry_items', 'household_notes', 'household_members'].map(async (t) => (await friend.from(t).select('household_id').eq('household_id', hh.id)).data?.length))).every((n) => n === 0));
+  await ryan.from('recipes').update({ title: 'Hijacked' }).eq('id', openId);
+  check('a friend cannot edit the original', (await friend.from('recipes').select('title').eq('id', openId).single()).data?.title === 'Friend bread');
+
+  // Photos
+  check('friend opens the visible photo only', (await canSign(ryan, photo)) && !(await canSign(ryan, hiddenPhoto)) && !(await canSign(ryan, importFile)) && !(await canSign(outsider, photo)));
+  // Pointing your own visible recipe at another household's file must not expose it to your friends
+  const bait = await save(ryan, 'Bait');
+  await ryan.from('recipes').update({ photo_path: hiddenPhoto }).eq('id', bait);
+  await outsider.rpc('accept_friend_code', { p_code: (await ryan.rpc('create_friend_code')).data.code });
+  check('a recipe cannot expose another household\'s file', !(await canSign(outsider, hiddenPhoto)));
+  await ryan.from('recipes').delete().eq('id', bait);
+
+  // Copying
+  const { data: copyId, error: cpErr } = await ryan.rpc('copy_friend_recipe', { p_id: openId });
+  const { data: again } = await partner.rpc('copy_friend_recipe', { p_id: openId });
+  const { data: copy } = await ryan.from('recipes').select('title, household_id, recipe_ingredients(name, canonical_name), recipe_steps(text)').eq('id', copyId).single();
+  check('copy is an independent recipe in the book, saved once', !cpErr && again === copyId && copy?.household_id === hh.id && copy.recipe_ingredients.length === 2 && copy.recipe_steps.length === 2, cpErr?.message ?? JSON.stringify(copy));
+  const { error: phErr } = await ryan.storage.from('recipe-photos').copy(photo, `${hh.id}/${copyId}-1.jpg`);
+  check('photo copies into the saver\'s folder', !phErr, phErr?.message);
+
+  // Disconnecting
+  check('either side can disconnect', (await friend.rpc('remove_friend', { p_household: hh.id })).data === true);
+  check('disconnecting hides the cookbook and photo but keeps the copy',
+    (await ryan.rpc('friend_recipe', { p_id: openId })).data === null && !(await canSign(ryan, photo)) && !!(await ryan.from('recipes').select('id').eq('id', copyId).single()).data);
+}
+
 // Reminders: actor stamping, member preferences, settings table locked down
 {
   const { data: e } = await ryan.rpc('add_plan_entry', { p_date: '2026-10-01', p_kind: 'skip' });
