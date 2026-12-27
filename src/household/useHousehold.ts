@@ -78,6 +78,21 @@ export function useJoinHousehold() {
   });
 }
 
+/** AI spending this calendar month against the household's cap, in USD. */
+export function useAiBudget() {
+  const { session } = useAuth();
+  return useQuery({
+    queryKey: ['ai-budget', session?.user.id],
+    enabled: !!session,
+    refetchOnMount: 'always',
+    queryFn: async (): Promise<{ spent_usd: number; cap_usd: number }> => {
+      const { data, error } = await supabase.rpc('ai_budget').single<{ spent_usd: number; cap_usd: number }>();
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
 export function useRotateInviteCode() {
   const qc = useQueryClient();
   const { session } = useAuth();

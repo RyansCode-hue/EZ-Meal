@@ -57,6 +57,7 @@ Claude is called only from `supabase/functions/*`. The key lives in Supabase sec
 ```bash
 supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
 supabase secrets set CLAUDE_MODEL=claude-sonnet-5
+# Changing the model: add its price to supabase/functions/_shared/pricing.ts first (the monthly cap uses it).
 # Only for an organization-level key (not scoped to a workspace):
 supabase secrets set ANTHROPIC_WORKSPACE_ID=wrkspc_...
 supabase functions deploy parse-recipe-text --no-verify-jwt

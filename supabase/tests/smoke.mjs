@@ -458,6 +458,28 @@ let savedId = null;
     (await ryan.rpc('friend_recipe', { p_id: openId })).data === null && !(await canSign(ryan, photo)) && !!(await ryan.from('recipes').select('id').eq('id', copyId).single()).data);
 }
 
+// Monthly AI allowance
+{
+  const begin = async (household, hold) => (await admin.rpc('begin_ai_call', { p_household: household, p_user: null, p_fn: 'smoke', p_model: 'test', p_hold_usd: hold }).single()).data;
+  const budget = async (c) => (await c.rpc('ai_budget').single()).data;
+  const { data: other } = await admin.from('households').insert({ name: 'Other budget' }).select('id').single();
+  check('households start with a $5 cap', Number((await budget(ryan)).cap_usd) === 5 && Number((await budget(ryan)).spent_usd) === 0);
+  const first = await begin(hh.id, 4.9);
+  check('a call within the cap is admitted and counted for both members', !!first.usage_id && Number((await budget(partner)).spent_usd) === 4.9, JSON.stringify(first));
+  const over = await begin(hh.id, 0.11);
+  check('a call that would pass the cap is refused and not counted', over.usage_id === null && Number((await budget(ryan)).spent_usd) === 4.9, JSON.stringify(over));
+  check('another household has its own allowance', !!(await begin(other.id, 1)).usage_id);
+  await admin.from('ai_usage').update({ cost_usd: 0.02 }).eq('id', first.usage_id);
+  const burst = await Promise.all(Array.from({ length: 10 }, () => begin(hh.id, 1)));
+  check('simultaneous calls cannot pass the cap together', burst.filter((b) => b.usage_id).length === 4 && Number((await budget(ryan)).spent_usd) === 4.02, JSON.stringify(burst.map((b) => !!b.usage_id)));
+  await admin.from('ai_usage').update({ created_at: new Date(Date.now() - 32 * 86400000).toISOString() }).eq('household_id', hh.id);
+  check('last month does not count', Number((await budget(ryan)).spent_usd) === 0);
+  const capErr = (await ryan.from('households').update({ ai_monthly_cap_usd: 500 }).eq('id', hh.id)).error;
+  const readErr = (await ryan.from('ai_usage').select('id')).error, wipeErr = (await ryan.from('ai_usage').delete().eq('household_id', hh.id)).error;
+  const rpcErr = (await ryan.rpc('begin_ai_call', { p_household: hh.id, p_user: null, p_fn: 'x', p_model: 'x', p_hold_usd: 0 })).error;
+  check('members cannot raise the cap or touch usage', [capErr, readErr, wipeErr, rpcErr].every((e) => e?.code === '42501'), JSON.stringify([capErr, readErr, wipeErr, rpcErr].map((e) => e?.code)));
+}
+
 // Reminders: actor stamping, member preferences, settings table locked down
 {
   const { data: e } = await ryan.rpc('add_plan_entry', { p_date: '2026-10-01', p_kind: 'skip' });

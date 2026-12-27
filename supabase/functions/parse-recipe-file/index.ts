@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
   });
 
   const source = kinds.every((k) => k === 'photo') ? 'photo' : 'paste';
-  const result = await parseRecipe(content, source, null, { fn: FN, requestId, householdId: caller.householdId });
+  const result = await parseRecipe(content, source, null, caller, FN, requestId);
   if ('response' in result) return result.response;
   return json({ recipe: result.draft });
 });

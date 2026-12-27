@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   if (text.length < MIN_CHARS) return json({ error: 'Paste the whole recipe, including the ingredients.' }, 400);
   if (text.length > MAX_CHARS) return json({ error: 'That is too long for one recipe. Paste one recipe at a time.' }, 400);
 
-  const result = await parseRecipe(text, 'paste', null, { fn: FN, requestId, householdId: caller.householdId });
+  const result = await parseRecipe(text, 'paste', null, caller, FN, requestId);
   if ('response' in result) return result.response;
   return json({ recipe: result.draft });
 });

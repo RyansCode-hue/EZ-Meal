@@ -1,7 +1,7 @@
 import { z } from 'npm:zod@^4.0.0';
 import { json, preflight } from '../_shared/http.ts';
 import { requireHouseholdMember } from '../_shared/auth.ts';
-import { anthropicClient, describeAnthropicError, MODEL } from '../_shared/claude.ts';
+import { askClaude, describeAnthropicError } from '../_shared/claude.ts';
 import { STORE_SECTIONS } from '../_shared/recipeSchema.ts';
 
 // Assigns a grocery-list name and store section to ingredients typed by hand,
@@ -62,8 +62,7 @@ Deno.serve(async (req) => {
   const list = input.ingredients.map((i, n) => `${n + 1}. ${i.name}${i.preparation ? ` (${i.preparation})` : ''}`).join('\n');
 
   try {
-    const response = await anthropicClient().messages.create({
-      model: MODEL,
+    const response = await askClaude(caller, FN, {
       max_tokens: 4000,
       system: SYSTEM,
       output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },

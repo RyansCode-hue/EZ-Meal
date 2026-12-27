@@ -24,6 +24,7 @@ _Last reviewed: 2026-12-27, friends' cookbooks._
 
 - All Edge Functions verify the caller through the Auth server (`_shared/auth.ts`) and require household membership, then act as the caller so RLS still applies. Gateway JWT verification is off because it cannot verify every key type; the in-function check is the control.
 - **Claude key** lives only in Supabase function secrets (`ANTHROPIC_API_KEY`). `CLAUDE_MODEL` picks the model. `ANTHROPIC_WORKSPACE_ID` is needed only when the key is organization-level rather than workspace-scoped. Nothing AI-related ships in the app bundle.
+- **Monthly AI cap.** Every household shares one Claude bill, so each has an allowance (`households.ai_monthly_cap_usd`, $5 by default, calendar month in UTC). `askClaude()` in `_shared/claude.ts` is the only path to Claude: it counts the input, sets aside the worst-case cost with `begin_ai_call()` under a row lock, refuses if that would pass the cap, then records the real cost. Members can read their total (`ai_budget()`) but cannot change the cap or the usage log. Prices live in `_shared/pricing.ts`; an unlisted model is charged at the highest rate.
 - Input limits: text ≤ 20k chars, ≤ 4 recipe photos, ≤ 3 pantry photos, ≤ 8 chat turns of ≤ 2k chars, image types restricted to JPEG/PNG/WebP.
 - **URL import** refuses non-http(s) schemes, loopback, link-local and private ranges, and IPv6 literals; follows redirects with a 15 s timeout; caps HTML at 3 MB; only copies an image if it is image/jpeg|png|webp and ≤ 8 MB.
 - **notify-partner** is called by a database trigger, not the app. It has no caller auth by design; it re-reads the entry under the service role, refuses unknown entries, only pushes to other members who opted in, throttles to one message per household per 2 minutes, and never includes anything but the actor's display name, the meal title, and the day.
@@ -38,7 +39,6 @@ _Last reviewed: 2026-12-27, friends' cookbooks._
 
 ## Known gaps and follow-ups
 
-- No rate limit on Claude-backed functions beyond input caps. Every household shares one Claude key and bill; a per-household monthly cap is the next step now that there is more than one household.
 - Push tokens are stored in plaintext on `household_members` (visible to the other member). Acceptable for a household; would need a private table for a larger user base.
 - The `notify-partner` webhook is unauthenticated. Worst case: a spurious "your partner changed the plan" message about a real entry. A shared secret via Vault would close this if it ever matters.
 - Password reset is not built; the dashboard can send a reset email. Signed-in members can change their password in settings.

@@ -91,10 +91,16 @@ Spec: docs/SPEC.md
 - [x] Plan: "Just a meal name" entries (new `meal` kind) for dinners without a recipe, with Rename for named meals and eating out
 - [x] Ideas: meal chat with the full conversation, one-tap "build a recipe around" proteins, follow-ups that see earlier suggestions, and household notes the assistant saves from what you tell it (viewable, addable, forgettable)
 - [x] Friends' cookbooks: separate households connect with single-use friend codes, browse each other's recipes under Recipes > Friends, save copies, and hide any recipe; a new person can sign up with a friend code and get their own household
+- [x] AI allowance of $5 per household per month, enforced before each Claude call, with usage shown in settings
 - [ ] Fixes from the user's phone testing
 - [ ] iOS build via EAS (needs the Apple Developer account; steps in README)
 
 ## Review notes
+
+### Monthly AI cap (2026-12-27)
+- To change one household's cap, set `ai_monthly_cap_usd` on its row in the Supabase dashboard.
+- Households started from a friend code can already invite people into their own household with the household invite code in settings; only starting brand-new households is limited.
+- Verified: jest 77; smoke test 109 (including ten simultaneous calls); all seven AI functions run locally against a stand-in Claude server, refused at the cap before Claude is called.
 
 ### Friends' cookbooks (2026-12-27)
 - The household was already the tenant boundary. The recipes policies are unchanged; friends' recipes are reachable only through `friend_*` functions, so lists, groceries, ideas, and chat cannot pick them up by accident.

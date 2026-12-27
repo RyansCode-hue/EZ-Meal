@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   if (text.trim().length < 40) return json({ error: 'No readable recipe text was found on that page. Paste the recipe text instead.' }, 422);
 
   const prompt = (ld ? 'Structured recipe data from the page:\n\n' : 'Text of a web page that should contain a recipe. Ignore navigation, comments, and ads:\n\n') + text.slice(0, MAX_TEXT);
-  const result = await parseRecipe(prompt, 'url', url.href, { fn: FN, requestId, householdId: caller.householdId });
+  const result = await parseRecipe(prompt, 'url', url.href, caller, FN, requestId);
   if ('response' in result) return result.response;
 
   // Best-effort photo: copy the page's recipe image into the household bucket.

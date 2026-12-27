@@ -1,7 +1,7 @@
 import { z } from 'npm:zod@^4.0.0';
 import { json, preflight } from '../_shared/http.ts';
 import { requireHouseholdMember } from '../_shared/auth.ts';
-import { anthropicClient, describeAnthropicError, MODEL } from '../_shared/claude.ts';
+import { askClaude, describeAnthropicError, MODEL } from '../_shared/claude.ts';
 
 // Estimates per-serving nutrition for one of the household's recipes and stores
 // it on the recipe. Estimates, not measurements: the app labels them as such.
@@ -66,8 +66,7 @@ Deno.serve(async (req) => {
   const text = `Recipe: ${recipe.title}\nServings: ${recipe.servings ?? 'not stated'}\nIngredients:\n` + ings.map((i) => `- ${[i.quantity, i.unit, i.name].filter((x) => x != null && x !== '').join(' ')}${i.preparation ? `, ${i.preparation}` : ''}`).join('\n');
 
   try {
-    const response = await anthropicClient().messages.create({
-      model: MODEL,
+    const response = await askClaude(caller, FN, {
       max_tokens: 1500,
       system: SYSTEM,
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },

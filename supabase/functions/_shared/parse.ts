@@ -1,5 +1,6 @@
 import type Anthropic from 'npm:@anthropic-ai/sdk';
-import { anthropicClient, describeAnthropicError, MODEL } from './claude.ts';
+import type { Caller } from './auth.ts';
+import { askClaude, describeAnthropicError } from './claude.ts';
 import { ParsedRecipe, RECIPE_JSON_SCHEMA, RECIPE_SYSTEM_PROMPT, toDraft, type RecipeDraft } from './recipeSchema.ts';
 import { json } from './http.ts';
 
@@ -9,11 +10,13 @@ export async function parseRecipe(
   content: Anthropic.MessageParam['content'],
   source: RecipeDraft['source_type'],
   sourceUrl: string | null,
-  log: { fn: string; requestId: string; householdId: string },
+  caller: Caller,
+  fn: string,
+  requestId: string,
 ): Promise<{ draft: RecipeDraft } | { response: Response }> {
+  const log = { fn, requestId, householdId: caller.householdId };
   try {
-    const response = await anthropicClient().messages.create({
-      model: MODEL,
+    const response = await askClaude(caller, fn, {
       max_tokens: 8000,
       system: RECIPE_SYSTEM_PROMPT,
       output_config: { format: { type: 'json_schema', schema: RECIPE_JSON_SCHEMA } },

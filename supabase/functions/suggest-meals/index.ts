@@ -1,7 +1,7 @@
 import { z } from 'npm:zod@^4.0.0';
 import { json, preflight } from '../_shared/http.ts';
 import { requireHouseholdMember, type Caller } from '../_shared/auth.ts';
-import { anthropicClient, describeAnthropicError, MODEL } from '../_shared/claude.ts';
+import { askClaude, describeAnthropicError } from '../_shared/claude.ts';
 import { ParsedRecipe, RECIPE_JSON_SCHEMA, toDraft } from '../_shared/recipeSchema.ts';
 
 // The meal chat on the Ideas tab. The household's recipes, pantry, and notes
@@ -109,8 +109,7 @@ Deno.serve(async (req) => {
   const known = new Set((recipes ?? []).map((r) => r.id));
 
   try {
-    const response = await anthropicClient().messages.create({
-      model: MODEL,
+    const response = await askClaude(caller, FN, {
       max_tokens: 8000,
       system: systemPrompt(recipeLines, pantryLines, noteLines),
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },
